@@ -17,10 +17,11 @@ type apiStreamOpt struct {
 
 // apiMsg 单条消息。
 type apiMsg struct {
-	Role       string        `json:"role"`
-	Content    string        `json:"content"`
-	ToolCallID string        `json:"tool_call_id,omitempty"`
-	ToolCalls  []apiToolCall `json:"tool_calls,omitempty"`
+	Role             string        `json:"role"`
+	Content          string        `json:"content"`
+	ReasoningContent string        `json:"reasoning_content,omitempty"`
+	ToolCallID       string        `json:"tool_call_id,omitempty"`
+	ToolCalls        []apiToolCall `json:"tool_calls,omitempty"`
 }
 
 // apiToolCall assistant 消息中的工具调用。

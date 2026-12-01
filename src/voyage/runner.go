@@ -30,11 +30,14 @@ func (v *Voyage) runSight() {
 	}
 	msgs := v.buildSystemPrompt()
 	msgs = append(msgs, v.msgs...)
-	var content strings.Builder
+	var content, reasoning strings.Builder
 	for ev := range v.sight.Take(v.ctx, msgs) {
 		v.out <- ev
 		if ev.Type == pact.EventTypeTextDelta {
 			content.WriteString(ev.Delta)
+		}
+		if ev.Type == pact.EventTypeThinkingDelta {
+			reasoning.WriteString(ev.Delta)
 		}
 		if ev.Type == pact.EventTypeToolUseReady {
 			v.omens = append(v.omens, ev.Omens...)
@@ -47,11 +50,12 @@ func (v *Voyage) runSight() {
 		}
 	}
 	v.msgs = append(v.msgs, pact.Message{
-		Role:      pact.RoleAssistant,
-		Content:   content.String(),
-		Omens:     v.omens,
-		Model:     v.sight.Name(),
-		Timestamp: time.Now().Format(time.RFC3339),
+		Role:             pact.RoleAssistant,
+		Content:          content.String(),
+		ReasoningContent: reasoning.String(),
+		Omens:            v.omens,
+		Model:            v.sight.Name(),
+		Timestamp:        time.Now().Format(time.RFC3339),
 	})
 	if len(v.omens) > 0 {
 		v.phase = PhaseRead

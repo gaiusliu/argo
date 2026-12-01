@@ -51,11 +51,15 @@ func (o *openAI) buildRequest(msgs []pact.Message) apiReq {
 		StreamOptions: apiStreamOpt{IncludeUsage: true},
 	}
 	for _, m := range msgs {
-		req.Messages = append(req.Messages, apiMsg{
+		message := apiMsg{
 			Role:       m.Role,
 			Content:    m.Content,
 			ToolCallID: m.OmenID,
-		})
+		}
+		if m.Role == pact.RoleAssistant && m.Model == o.model {
+			message.ReasoningContent = m.ReasoningContent
+		}
+		req.Messages = append(req.Messages, message)
 	}
 	for _, t := range o.hands {
 		req.Tools = append(req.Tools, apiTool{

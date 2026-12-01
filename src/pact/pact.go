@@ -57,6 +57,8 @@ type Message struct {
 	Role string
 	// Content 消息正文
 	Content string
+	// ReasoningContent 随助手消息保存的模型推理内容。
+	ReasoningContent string `json:",omitempty"`
 	// OmenID role=tool 时关联对应的 Omen
 	OmenID string
 	// Omens role=assistant 时记录本轮发起的工具调用
