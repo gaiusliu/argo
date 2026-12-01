@@ -36,7 +36,7 @@ func (v *Voyage) runSight() {
 		if ev.Type == pact.EventTypeTextDelta {
 			content.WriteString(ev.Delta)
 		}
-		if ev.Type == pact.EventTypeToolUseStart {
+		if ev.Type == pact.EventTypeToolUseReady {
 			v.omens = append(v.omens, ev.Omens...)
 		}
 		if ev.Type == pact.EventTypeTextDone {

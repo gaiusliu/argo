@@ -85,12 +85,10 @@ const (
 	EventTypeThinkingDelta = "thinkingDelta"
 	// EventTypeThinkingDone 思考段结束
 	EventTypeThinkingDone = "thinkingDone"
-	// EventTypeToolUseStart 工具调用开始
-	EventTypeToolUseStart = "toolUseStart"
 	// EventTypeToolUseDelta 工具调用增量
 	EventTypeToolUseDelta = "toolUseDelta"
-	// EventTypeToolUseDone 工具调用结束
-	EventTypeToolUseDone = "toolUseDone"
+	// EventTypeToolUseReady 工具名和参数已收齐，可以交给回合处理。
+	EventTypeToolUseReady = "toolUseReady"
 	// EventTypeDone 整个响应结束
 	EventTypeDone = "done"
 	// EventTypeError 错误
@@ -101,11 +99,11 @@ const (
 
 // Event 流式事件，sight.Take() 通过 channel 推送。
 type Event struct {
-	// Type 事件类型，取值见 EventTypeStart / EventTypeTextStart / EventTypeTextDelta / EventTypeTextDone / EventTypeThinkingStart / EventTypeThinkingDelta / EventTypeThinkingDone / EventTypeToolUseStart / EventTypeToolUseDelta / EventTypeToolUseDone / EventTypeDone / EventTypeError / EventTypeAsk 常量
+	// Type 事件类型，取值为上面定义的 EventType* 常量。
 	Type string
 	// Delta textDelta / thinkingDelta 的增量文本
 	Delta string
-	// Omens toolUse* / ask 时携带的工具调用
+	// Omens toolUseReady / ask 时携带的工具调用
 	Omens []Omen
 	// Usage EventTypeDone 时携带的 token 消耗统计
 	Usage TokenUsage

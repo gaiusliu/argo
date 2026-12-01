@@ -185,7 +185,7 @@ func (s *streamState) flush(out chan<- pact.Event) {
 			params = map[string]any{"args": tcs.args}
 		}
 		out <- pact.Event{
-			Type:  pact.EventTypeToolUseDone,
+			Type:  pact.EventTypeToolUseReady,
 			Omens: []pact.Omen{{Name: tcs.name, Arguments: tcs.args}},
 		}
 	}
