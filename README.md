@@ -48,6 +48,20 @@ go build -o bin/ ./src/cmd/argo ./src/cmd/argod
 
 用实际的服务地址、密钥和模型 ID 替换占位值。两处模型 ID 要一致。Argo 会在 `base_url` 后拼接 `/v1/chat/completions`。
 
+#### 默认工具审批规则
+
+配好模型后，在仓库根目录运行一次。
+
+```sh
+go run ./scripts/init-board
+```
+
+脚本会在 `~/.argo/agent.json` 缺少 `board` 时填入默认规则，并保留其他配置项。已有 `board` 时，脚本会跳过。要更新已有规则，把模板中选定的条目合并到 `board.iron` 或 `board.cord`。Argo 在下一次收到消息时读取更新后的配置。[默认规则模板](scripts/init-board/board.defaults.json)
+
+每条规则用 `hand` 指定工具、`pattern` 指定匹配条件、`action` 指定动作。动作可以是 `deny`（拒绝）、`ask`（询问）或 `approve`（放行）。先匹配 `iron`，再匹配 `cord`，每组按顺序取第一个命中。没有规则命中时，Argo 检查已有许可，再决定是否询问。
+
+模板覆盖旧规则中的部分命令、关键路径和敏感文件读取。当前 `pattern` 匹配原始参数 JSON 文本，空格和转义会影响命中。按 URL 主机名等字段完整迁移旧规则，需要 Board 支持对解析后的参数匹配。
+
 ### 3. 启动
 
 先在一个终端启动服务端，再开一个终端启动客户端。

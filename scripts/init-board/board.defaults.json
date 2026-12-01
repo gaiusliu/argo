@@ -1,0 +1,41 @@
+{
+  "iron": [
+    {"hand": "bash", "pattern": "*\"cmd\":\"rm -rf /*", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\": \"rm -rf /*", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\":\"mkfs\"*", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\": \"mkfs\"*", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\":\"mkfs *", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\": \"mkfs *", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\":\"dd if=/*", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\": \"dd if=/*", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\":\":(){ :|:& };:\"*", "action": "deny"},
+    {"hand": "bash", "pattern": "*\"cmd\": \":(){ :|:& };:\"*", "action": "deny"},
+    {"hand": "write", "pattern": "*\"path\":\"/etc/shadow\"*", "action": "deny"},
+    {"hand": "write", "pattern": "*\"path\": \"/etc/shadow\"*", "action": "deny"},
+    {"hand": "write", "pattern": "*\"path\":\"C:\\\\Windows\\\\System32\\\\*", "action": "deny"},
+    {"hand": "write", "pattern": "*\"path\": \"C:\\\\Windows\\\\System32\\\\*", "action": "deny"},
+    {"hand": "write", "pattern": "*\"path\":\"C:/Windows/System32/*", "action": "deny"},
+    {"hand": "write", "pattern": "*\"path\": \"C:/Windows/System32/*", "action": "deny"}
+  ],
+  "cord": [
+    {"hand": "bash", "pattern": "*\"cmd\":\"go fmt\"*", "action": "ask"},
+    {"hand": "bash", "pattern": "*\"cmd\": \"go fmt\"*", "action": "ask"},
+    {"hand": "bash", "pattern": "*\"cmd\":\"go fmt *", "action": "ask"},
+    {"hand": "bash", "pattern": "*\"cmd\": \"go fmt *", "action": "ask"},
+    {"hand": "read", "pattern": "*\".env*", "action": "ask"},
+    {"hand": "read", "pattern": "*/.env*", "action": "ask"},
+    {"hand": "read", "pattern": "*\\\\.env*", "action": "ask"},
+    {"hand": "read", "pattern": "*\"id_rsa*", "action": "ask"},
+    {"hand": "read", "pattern": "*/id_rsa*", "action": "ask"},
+    {"hand": "read", "pattern": "*\\\\id_rsa*", "action": "ask"},
+    {"hand": "read", "pattern": "*.pem\"*", "action": "ask"},
+    {"hand": "read", "pattern": "*.key\"*", "action": "ask"},
+    {"hand": "read", "pattern": "*.pfx\"*", "action": "ask"},
+    {"hand": "read", "pattern": "*.p12\"*", "action": "ask"},
+    {"hand": "read", "pattern": "*.jks\"*", "action": "ask"},
+    {"hand": "read", "pattern": "*credentials*", "action": "ask"},
+    {"hand": "read", "pattern": "*secret*", "action": "ask"},
+    {"hand": "read", "pattern": "*token*", "action": "ask"},
+    {"hand": "read", "pattern": "*password*", "action": "ask"}
+  ]
+}

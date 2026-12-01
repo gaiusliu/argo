@@ -8,14 +8,14 @@ import (
 	"argo/src/pact"
 )
 
-// match 在 rules 中匹配 omen，返回匹配的动作和理由。无匹配返回 0, ""。
-func match(rules []Rule, omen pact.Omen) (int, string) {
+// match 在 rules 中匹配 omen。无匹配时返回空动作和空理由。
+func match(rules []Rule, omen pact.Omen) (Action, string) {
 	for _, r := range rules {
 		if r.Hand == omen.Name && matchPattern(omen.Arguments, r.Pattern) {
 			return r.Action, "matched " + r.Pattern
 		}
 	}
-	return 0, ""
+	return "", ""
 }
 
 // hasAye 检查 omen 是否已有船长许可。
