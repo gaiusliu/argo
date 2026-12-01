@@ -1,134 +1,115 @@
 # Argo
 
-极简 AI Coding Agent 框架。Go 实现，状态机驱动 "模型调用 → 工具执行 → 循环" 的 ReAct 链路。
+Argo 是一个用 Go 编写的命令行编程助手。`argo` 在终端接收输入并显示流式回复。`argod` 调用模型、审批和执行工具，并在本地保存会话。
 
-## 解决什么问题
+## 快速开始
 
-为 AI coding 场景提供最小可用的 Agent 运行基座——工具注册、权限门控、流式 LLM 调用、对话持久化、会话管理。模块各自独立、通过接口协作，任一模块可替换。
+需要 Go 1.25 或更新版本，以及一个支持 OpenAI Chat Completions 流式接口的模型。
 
-## 架构
+### 1. 构建
 
-```
-CLI（HTTP 客户端）──▶ argo-server（HTTP + SSE）──▶ helm（状态机）
-                                                    │
-           ┌────────────────────────┬───────────────┴───────────────┬────────────────┐
-           ▼                        ▼                               ▼                ▼
-          sail（模型）            deck（工具）                    brig（权限）     crew（技能）
-                                    │
-          vault（存储）──▶ voyage（会话聚合）
+在 Argo 仓库根目录运行以下命令，将客户端和服务端构建到 `bin/`。
+
+```sh
+go build -o bin/ ./src/cmd/argo ./src/cmd/argod
 ```
 
-## 部署
+### 2. 配置
 
-### 环境要求
+在 `~/.argo/` 下创建两个文件。Windows 上对应 `%USERPROFILE%\.argo\`。
 
-- Go 1.25+
-- 至少一个 LLM 提供商的 API Key（OpenAI / DeepSeek）
-
-### 构建
-
-```bash
-# 方式一：构建脚本（推荐）
-bash build.sh
-
-# 方式二：手动构建
-go build -o argo ./src/cli/
-go build -o argo-server ./src/argo-server/
-```
-
-产物：
-
-- `argo` / `argo.exe` — CLI 客户端（Bubble Tea TUI）
-- `argo-server` / `argo-server.exe` — HTTP 后端（端口 4090）
-
-### 启动
-
-```bash
-# 设置 API Key（至少一个）
-export OPENAI_API_KEY=sk-xxx           # OpenAI
-export DEEPSEEK_API_KEY=sk-xxx         # DeepSeek
-
-# 启动服务端
-./argo-server
-
-# 另一个终端启动 CLI
-./argo --addr localhost:4090
-```
-
-CLI 启动时会自动检测 `argo-server` 是否已在 `localhost:4090` 运行；未运行时自动作为子进程拉起。
-
-## 配置
-
-Argo 使用 `~/.argo/config.json` 作为全局配置文件。首次运行时自动生成默认配置；你也可以用 `$ARGO_HOME` 环境变量自定义 Argo 目录。
-
-### 配置示例
+**`server.json`**
 
 ```json
 {
-  "sail": {
-    "model": "deepseek-v4-pro",
-    "provider": {
-      "deepseek": {
-        "api": "openai-completions",
-        "name": "deepseek",
-        "env": ["DEEPSEEK_API_KEY"],
-        "models": {
-          "deepseek-v4-pro": {
-            "name": "deepseek-v4-pro",
-            "reasoning": false,
-            "limit": {
-              "context": 128000,
-              "output": 8192
-            }
-          }
-        }
-      }
-    }
-  },
-  "log": {
-    "dir": "./logs/",
-    "level": "info",
-    "maxSize": 100,
-    "maxAge": 7
-  },
-  "context": {
-    "compact": "llm-summary",
-    "compactThreshold": 80,
-    "truncation": "head-tail"
+  "addr": "127.0.0.1:4090"
 }
 ```
 
-### 配置项说明
+**`agent.json`**
 
-| 区块 | 字段 | 说明 |
-|------|------|------|
-| **sail** | `model` | 默认模型名，必须在某个 provider 的 `models` 中定义 |
-| **sail.provider** | `<name>` | provider 标识，可配置多个（如 `deepseek`、`openai`） |
-| **provider** | `api` | API 协议类型，目前为 `"openai-completions"`（OpenAI 兼容 Chat Completions） |
-| **provider** | `env` | 从哪个环境变量读取 API Key |
-| **provider.models** | `<model>` | 模型名 → 模型配置的映射 |
-| **model** | `name` | 传递给 API 的模型标识 |
-| **model** | `reasoning` | 是否启用推理模式（thinking） |
-| **model** | `limit.context` | 上下文窗口上限（token） |
-| **model** | `limit.output` | 输出 token 上限 |
-| **log** | `level` | 日志级别：`debug` / `info` / `warn` / `error` |
-| **log** | `dir` | 日志输出目录 |
-| **log** | `maxSize` | 单日志文件上限（MB） |
-| **log** | `maxAge` | 日志保留天数 |
-| **context** | `compact` | 上下文压缩策略，暂仅支持 `"llm-summary"` |
-| **context** | `compactThreshold` | 触发压缩的上下文占用百分比（1-100） |
-| **context** | `truncation` | 截断策略，暂仅支持 `"head-tail"` |
+```json
+{
+  "sight": {
+    "default_model": "your-model-id",
+    "providers": {
+      "my-provider": {
+        "protocol": "openai-completions",
+        "base_url": "https://api.example.com",
+        "api_key": "your-api-key",
+        "models": {
+          "your-model-id": true
+        }
+      }
+    }
+  }
+}
+```
 
-### 模型切换
+用实际的服务地址、密钥和模型 ID 替换占位值。两处模型 ID 要一致。Argo 会在 `base_url` 后拼接 `/v1/chat/completions`。
 
-在 CLI 中通过 `/model <模型名>` 指令即可切换模型，无需重启。模型名必须在配置文件的 `sail.provider.<name>.models` 中已定义。
+### 3. 启动
 
-### 环境变量
+先在一个终端启动服务端，再开一个终端启动客户端。
 
-| 变量 | 用途 |
-|------|------|
-| `OPENAI_API_KEY` | OpenAI API Key |
-| `DEEPSEEK_API_KEY` | DeepSeek API Key |
-| `ARGO_HOME` | 自定义 Argo 配置目录（默认 `~/.argo/`） |
+| | Windows PowerShell | macOS / Linux |
+|---|---|---|
+| 启动服务端 | `.\bin\argod.exe` | `./bin/argod` |
+| 连接客户端 | `.\bin\argo.exe -addr 127.0.0.1:4090` | `./bin/argo -addr 127.0.0.1:4090` |
 
-## 特点
+进入 CLI 后，输入「请直接回复 OK」，确认终端能收到模型回复。
+
+## 会话与工具
+
+没有会话时，CLI 会自动新建一个。已有会话时，输入序号可以继续，输入 `/new` 可以新建。输入 `/quit` 退出。
+
+内置工具包括读文件（`read`）、搜索文件（`grep`）、写文件（`write`）、执行命令（`bash`）和获取网页内容（`web_fetch`）。工具的相对路径以 `argod` 的工作目录为准。要操作其他项目，可以进入该项目目录，再用绝对路径启动 `argod`。
+
+出现工具审批提示时，输入 `a` 批准或 `d` 拒绝这批调用。获准的工具执行后，Argo 会把结果交回模型，继续当前回合。
+
+## 配置与数据
+
+| 位置 | 用途 |
+|---|---|
+| `~/.argo/server.json` | `argod` 启动时读取，配置监听地址和日志。日志默认写到服务端工作目录下的 `logs/`，可通过 `log.dir` 修改。 |
+| `~/.argo/agent.json` | 每次收到 `POST /prompt` 时读取。`sight` 配置模型，`board` 配置工具审批规则。切换模型时，更新 `sight.default_model` 并在对应提供商的 `models` 中启用该模型。 |
+| `~/.argo/voyages/` | 默认会话目录。设置 `ARGO_HOME` 可以指定会话、用户级技能和用户指令 `ARGO.md` 的存放目录。 |
+
+## 架构
+
+```text
+argo（CLI）
+  │ HTTP 请求 / SSE 事件
+argod（server）
+  │ /prompt、/voyage/*
+voyage（会话管理与回合状态机）
+  ├─ sight         LLM 调用
+  ├─ board         工具审批
+  ├─ deck          工具执行
+  ├─ vault         消息日志
+  └─ press / lore  历史摘要与技能发现
+```
+
+`argod` 通过 `/voyage/*` 提供会话的创建、列表、历史读取、重命名和删除。`POST /prompt` 接收用户输入或审批决定，按会话 ID 载入记录，再以 SSE 返回回合事件。
+
+| 模块 | 职责 |
+|---|---|
+| `sight` | 调用模型接口，将流式响应解析成文本增量和工具调用事件。 |
+| `board` | 根据审批规则决定放行、拒绝或询问用户。 |
+| `deck` | 注册、查找和执行内置工具，并截断过长的工具输出。 |
+| `voyage` / `vault` | `voyage` 将会话名称、创建时间和最后活跃时间保存在 `voyage.json`，通过 `vault` 读写 `journal.jsonl` 中的消息和工具调用记录。 |
+| `press` / `lore` | `press` 在上下文达到阈值时调用模型生成历史摘要。`lore` 发现用户级和项目级技能，为系统提示提供技能名称和描述。 |
+
+### 回合状态机
+
+`voyage` 在服务端驱动一轮对话。六个状态的主要路径如下。
+
+```text
+普通回复   PhaseSight → PhaseDock
+工具放行   PhaseSight → PhaseRead → PhaseHeave → PhaseSight
+人工审批   PhaseRead  → PhaseSteer → PhaseCall
+```
+
+- **普通回复** `PhaseSight` 调用模型并转发流式回复。没有工具调用时，进入 `PhaseDock` 保存记录并结束回合。
+- **工具放行** `PhaseRead` 通过 `board` 检查工具调用。在无需等待人工审批时，`PhaseHeave` 通过 `deck` 执行获准的调用，随后回到 `PhaseSight`。
+- **人工审批** `PhaseSteer` 检查是否还有待审批项。有的话，`PhaseCall` 先写入待审批记录，再发出 `ask` 并结束当前 SSE 流。服务端收到带审批决定的新 `POST /prompt` 后，从消息日志恢复工具调用，回到 `PhaseSteer`。决定齐全后，有获准的调用就进入 `PhaseHeave`，全部拒绝就回到 `PhaseSight`。
