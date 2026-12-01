@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"argo/src/pact"
 )
 
 func main() {
@@ -90,7 +92,7 @@ func handlePrompt(client *Client, voyageID, prompt string, decisions map[string]
 			decisions := handleAsk(ev.Omens)
 			handlePrompt(client, voyageID, "", decisions)
 			return
-		case "done":
+		case pact.EventTypeTurnDone:
 			fmt.Println()
 			return
 		}

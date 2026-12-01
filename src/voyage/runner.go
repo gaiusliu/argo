@@ -19,6 +19,22 @@ Complete tasks by reading files, executing commands, editing code, and creating 
 Be concise. If you don't know something, say so — don't make things up.`
 
 func (v *Voyage) runSight() {
+	for _, omen := range v.omens {
+		if omen.ID == "" {
+			continue
+		}
+		result := omen.Result
+		if omen.Verdict == pact.VerdictDeny {
+			result = "Tool call denied."
+		}
+		v.msgs = append(v.msgs, pact.Message{
+			Role:      pact.RoleTool,
+			Content:   result,
+			OmenID:    omen.ID,
+			Timestamp: time.Now().Format(time.RFC3339),
+		})
+	}
+	v.omens = nil
 	if v.press != nil && v.press.Full(v.tokenUsage.InputTokens) {
 		summary, from, to, err := v.press.Press(v.ctx, v.msgs, v.tokenUsage.InputTokens)
 		if err != nil {
@@ -26,12 +42,18 @@ func (v *Voyage) runSight() {
 		} else if summary != "" {
 			v.msgs = append(v.msgs[:from],
 				append([]pact.Message{{Role: pact.RoleCompact, Content: summary}}, v.msgs[to:]...)...)
+			// 压缩改变了消息下标，重新保存压缩后的历史。
+			v.journalIndex = 0
 		}
 	}
 	msgs := v.buildSystemPrompt()
 	msgs = append(msgs, v.msgs...)
 	var content, reasoning strings.Builder
 	for ev := range v.sight.Take(v.ctx, msgs) {
+		if ev.Type == pact.EventTypeModelDone {
+			v.tokenUsage = ev.Usage
+			break
+		}
 		v.out <- ev
 		if ev.Type == pact.EventTypeTextDelta {
 			content.WriteString(ev.Delta)
@@ -41,12 +63,6 @@ func (v *Voyage) runSight() {
 		}
 		if ev.Type == pact.EventTypeToolUseReady {
 			v.omens = append(v.omens, ev.Omens...)
-		}
-		if ev.Type == pact.EventTypeTextDone {
-			v.tokenUsage = ev.Usage
-		}
-		if ev.Type == pact.EventTypeDone {
-			break
 		}
 	}
 	v.msgs = append(v.msgs, pact.Message{
@@ -164,9 +180,15 @@ func (v *Voyage) runCall() {
 	if err := v.SaveInfo(); err != nil {
 		slog.Error("save voyage info", "error", err)
 	}
+	var pending []pact.Omen
+	for _, omen := range v.omens {
+		if omen.Verdict == pact.VerdictAsk {
+			pending = append(pending, omen)
+		}
+	}
 	v.out <- pact.Event{
 		Type:  pact.EventTypeAsk,
-		Omens: v.omens,
+		Omens: pending,
 	}
 }
 
@@ -190,7 +212,7 @@ func (v *Voyage) runDock() {
 	if err := v.SaveInfo(); err != nil {
 		slog.Error("save voyage info", "error", err)
 	}
-	v.out <- pact.Event{Type: pact.EventTypeDone}
+	v.out <- pact.Event{Type: pact.EventTypeTurnDone}
 }
 
 // buildSystemPrompt 组装 system prompt，包含角色设定、环境信息、技能列表、工具列表。

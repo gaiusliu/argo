@@ -91,8 +91,10 @@ const (
 	EventTypeToolUseDelta = "toolUseDelta"
 	// EventTypeToolUseReady 工具名和参数已收齐，可以交给回合处理。
 	EventTypeToolUseReady = "toolUseReady"
-	// EventTypeDone 整个响应结束
-	EventTypeDone = "done"
+	// EventTypeModelDone 单次模型响应结束，由 voyage 内部消费。
+	EventTypeModelDone = "modelDone"
+	// EventTypeTurnDone 用户回合结束，SSE 事件名为 done。
+	EventTypeTurnDone = "done"
 	// EventTypeError 错误
 	EventTypeError = "error"
 	// EventTypeAsk 需要用户确认
@@ -107,7 +109,7 @@ type Event struct {
 	Delta string
 	// Omens toolUseReady / ask 时携带的工具调用
 	Omens []Omen
-	// Usage EventTypeDone 时携带的 token 消耗统计
+	// Usage textDone / modelDone 时携带的 token 消耗统计。
 	Usage TokenUsage
 	// Err EventTypeError 时携带的错误
 	Err error

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"argo/src/deck"
@@ -50,16 +51,50 @@ func (o *openAI) buildRequest(msgs []pact.Message) apiReq {
 		Stream:        true,
 		StreamOptions: apiStreamOpt{IncludeUsage: true},
 	}
-	for _, m := range msgs {
+	for i := 0; i < len(msgs); i++ {
+		m := msgs[i]
+		if m.Role == pact.RoleTool {
+			continue
+		}
 		message := apiMsg{
-			Role:       m.Role,
-			Content:    m.Content,
-			ToolCallID: m.OmenID,
+			Role:    m.Role,
+			Content: m.Content,
 		}
 		if m.Role == pact.RoleAssistant && m.Model == o.model {
 			message.ReasoningContent = m.ReasoningContent
 		}
+		assistantIndex := len(req.Messages)
 		req.Messages = append(req.Messages, message)
+		if m.Role != pact.RoleAssistant || len(m.Omens) == 0 {
+			continue
+		}
+		// 配对相邻的调用和结果，兼容没有完整工具记录的旧历史。
+		for i+1 < len(msgs) && msgs[i+1].Role == pact.RoleTool {
+			i++
+			result := msgs[i]
+			if result.OmenID == "" {
+				continue
+			}
+			index := slices.IndexFunc(m.Omens, func(omen pact.Omen) bool { return omen.ID == result.OmenID })
+			if index < 0 {
+				continue
+			}
+			omen := m.Omens[index]
+			assistant := &req.Messages[assistantIndex]
+			assistant.ToolCalls = append(assistant.ToolCalls, apiToolCall{
+				ID:   omen.ID,
+				Type: "function",
+				Function: apiToolCallFn{
+					Name:      omen.Name,
+					Arguments: omen.Arguments,
+				},
+			})
+			req.Messages = append(req.Messages, apiMsg{
+				Role:       pact.RoleTool,
+				Content:    result.Content,
+				ToolCallID: result.OmenID,
+			})
+		}
 	}
 	for _, t := range o.hands {
 		req.Tools = append(req.Tools, apiTool{
@@ -173,7 +208,7 @@ func (s *streamState) handleChunk(raw []byte) ([]pact.Event, error) {
 	return events, nil
 }
 
-// flush 关闭所有活跃 block 并发送 Done 事件。
+// flush 关闭所有活跃 block 并发送 ModelDone 事件。
 func (s *streamState) flush(out chan<- pact.Event) {
 	if s.textActive {
 		out <- pact.Event{Type: pact.EventTypeTextDone, Usage: s.lastUsage}
@@ -190,10 +225,10 @@ func (s *streamState) flush(out chan<- pact.Event) {
 		}
 		out <- pact.Event{
 			Type:  pact.EventTypeToolUseReady,
-			Omens: []pact.Omen{{Name: tcs.name, Arguments: tcs.args}},
+			Omens: []pact.Omen{{ID: tcs.id, Name: tcs.name, Arguments: tcs.args}},
 		}
 	}
-	out <- pact.Event{Type: pact.EventTypeDone, Usage: s.lastUsage}
+	out <- pact.Event{Type: pact.EventTypeModelDone, Usage: s.lastUsage}
 }
 func (o *openAI) doChat(ctx context.Context, req apiReq) <-chan pact.Event {
 	out := make(chan pact.Event, 16)

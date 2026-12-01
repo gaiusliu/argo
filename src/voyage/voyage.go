@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -100,16 +101,28 @@ func (v *Voyage) Resume(decisions map[string]int) error {
 		return fmt.Errorf("resume: last message is not assistant with omens")
 	}
 	v.omens = last.Omens
+	matched := false
 	for i := range v.omens {
 		o := &v.omens[i]
 		verdict, ok := decisions[o.ID]
-		if !ok {
+		if !ok || o.Verdict != pact.VerdictAsk {
+			continue
+		}
+		if verdict != pact.VerdictApprove && verdict != pact.VerdictDeny {
 			continue
 		}
 		o.Verdict = verdict
+		matched = true
 		if verdict == pact.VerdictApprove {
 			v.board.Pass(*o)
 		}
+	}
+	if !matched {
+		return fmt.Errorf("resume: no decisions match a pending tool call")
+	}
+	if v.journalIndex == len(v.msgs) {
+		// 追加这条助手消息的最新版，使部分审批也能跨请求恢复。
+		v.journalIndex--
 	}
 	v.phase = PhaseSteer
 	return nil
@@ -150,6 +163,7 @@ func (v *Voyage) CancelAsking() error {
 	path := voyageDir(v.Info.ID) + "/journal.jsonl"
 	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0644)
 }
+
 // SaveInfo 更新 LastActiveAt 到 voyage.json。
 func (v *Voyage) SaveInfo() error {
 	v.Info.LastActiveAt = time.Now()
@@ -168,9 +182,20 @@ func (v *Voyage) LoadMessages() error {
 		if err := json.Unmarshal([]byte(line), &m); err != nil {
 			continue
 		}
+		if len(msgs) > 0 && m.Role == pact.RoleAssistant && len(m.Omens) > 0 {
+			last := &msgs[len(msgs)-1]
+			if last.Role == m.Role && last.Timestamp == m.Timestamp && last.Content == m.Content &&
+				slices.EqualFunc(last.Omens, m.Omens, func(a, b pact.Omen) bool {
+					return a.ID == b.ID && a.Name == b.Name && a.Arguments == b.Arguments
+				}) {
+				*last = m
+				continue
+			}
+		}
 		msgs = append(msgs, m)
 	}
 	v.msgs = msgs
+	v.journalIndex = len(msgs)
 	return nil
 }
 
