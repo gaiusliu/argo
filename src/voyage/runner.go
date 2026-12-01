@@ -35,19 +35,8 @@ func (v *Voyage) runSight() {
 		})
 	}
 	v.omens = nil
-	if v.press != nil && v.press.Full(v.tokenUsage.InputTokens) {
-		summary, from, to, err := v.press.Press(v.ctx, v.msgs, v.tokenUsage.InputTokens)
-		if err != nil {
-			slog.Error("press failed", "error", err)
-		} else if summary != "" {
-			v.msgs = append(v.msgs[:from],
-				append([]pact.Message{{Role: pact.RoleCompact, Content: summary}}, v.msgs[to:]...)...)
-			// 压缩改变了消息下标，重新保存压缩后的历史。
-			v.journalIndex = 0
-		}
-	}
-	msgs := v.buildSystemPrompt()
-	msgs = append(msgs, v.msgs...)
+	v.compactHistory()
+	msgs := append(v.buildSystemPrompt(), v.historyForModel()...)
 	var content, reasoning strings.Builder
 	for ev := range v.sight.Take(v.ctx, msgs) {
 		if ev.Type == pact.EventTypeModelDone {
@@ -162,20 +151,9 @@ func (v *Voyage) runSteer() {
 
 // runCall 呼叫船长：持久化 journal 并发送 EventTypeAsk。
 func (v *Voyage) runCall() {
-	if v.journal != nil && v.journalIndex < len(v.msgs) {
-		var records []string
-		for _, m := range v.msgs[v.journalIndex:] {
-			data, err := json.Marshal(m)
-			if err != nil {
-				slog.Error("journal marshal", "error", err)
-				continue
-			}
-			records = append(records, string(data))
-		}
-		if err := v.journal.Append(records); err != nil {
-			slog.Error("journal append", "error", err)
-			v.out <- pact.Event{Type: pact.EventTypeError, Err: err}
-		}
+	if err := v.saveMessages(); err != nil {
+		slog.Error("journal append", "error", err)
+		v.out <- pact.Event{Type: pact.EventTypeError, Err: err}
 	}
 	if err := v.SaveInfo(); err != nil {
 		slog.Error("save voyage info", "error", err)
@@ -193,21 +171,8 @@ func (v *Voyage) runCall() {
 }
 
 func (v *Voyage) runDock() {
-	if v.journal != nil && v.journalIndex < len(v.msgs) {
-		var records []string
-		for _, m := range v.msgs[v.journalIndex:] {
-			data, err := json.Marshal(m)
-			if err != nil {
-				slog.Error("journal marshal", "error", err)
-				continue
-			}
-			records = append(records, string(data))
-		}
-		if err := v.journal.Append(records); err != nil {
-			slog.Error("journal append", "error", err)
-		} else {
-			v.journalIndex = len(v.msgs)
-		}
+	if err := v.saveMessages(); err != nil {
+		slog.Error("journal append", "error", err)
 	}
 	if err := v.SaveInfo(); err != nil {
 		slog.Error("save voyage info", "error", err)

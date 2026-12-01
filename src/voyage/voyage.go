@@ -35,6 +35,9 @@ type Voyage struct {
 	journalIndex int
 	ctx          context.Context
 	out          chan<- pact.Event
+
+	compaction         *compactionRecord
+	pendingCompactions []pendingCompaction
 }
 
 // New 装配一次航程，从 voyages/{voyageID}/ 加载配置。
@@ -170,18 +173,65 @@ func (v *Voyage) SaveInfo() error {
 	return saveInfo(v.Info)
 }
 
-// LoadMessages 从 journal 加载历史消息并赋值给 v.msgs。
+// saveMessages 按发生顺序追加消息和压缩记录。
+func (v *Voyage) saveMessages() error {
+	if v.journal == nil {
+		return nil
+	}
+	var records []string
+	pending := v.pendingCompactions
+	for i := v.journalIndex; i <= len(v.msgs); i++ {
+		for len(pending) > 0 && pending[0].after <= i {
+			data, err := json.Marshal(journalCompaction{Compaction: pending[0].record})
+			if err != nil {
+				return err
+			}
+			records = append(records, string(data))
+			pending = pending[1:]
+		}
+		if i == len(v.msgs) {
+			break
+		}
+		data, err := json.Marshal(v.msgs[i])
+		if err != nil {
+			return err
+		}
+		records = append(records, string(data))
+	}
+	if len(records) == 0 {
+		return nil
+	}
+	if err := v.journal.Append(records); err != nil {
+		return err
+	}
+	v.journalIndex = len(v.msgs)
+	v.pendingCompactions = nil
+	return nil
+}
+
+// LoadMessages 从 journal 恢复完整对话历史和模型使用的压缩记录。
 func (v *Voyage) LoadMessages() error {
 	lines, err := v.journal.Scan()
 	if err != nil {
 		return err
 	}
 	var msgs []pact.Message
+	var compaction *compactionRecord
 	for _, line := range lines {
-		var m pact.Message
-		if err := json.Unmarshal([]byte(line), &m); err != nil {
+		var record struct {
+			pact.Message
+			journalCompaction
+		}
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
 			continue
 		}
+		if record.Compaction != nil {
+			if record.Compaction.validFor(len(msgs)) {
+				compaction = record.Compaction
+			}
+			continue
+		}
+		m := record.Message
 		if len(msgs) > 0 && m.Role == pact.RoleAssistant && len(m.Omens) > 0 {
 			last := &msgs[len(msgs)-1]
 			if last.Role == m.Role && last.Timestamp == m.Timestamp && last.Content == m.Content &&
@@ -196,6 +246,8 @@ func (v *Voyage) LoadMessages() error {
 	}
 	v.msgs = msgs
 	v.journalIndex = len(msgs)
+	v.compaction = compaction
+	v.pendingCompactions = nil
 	return nil
 }
 

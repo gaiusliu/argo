@@ -2,6 +2,7 @@ package press
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -24,8 +25,11 @@ func (c *llmSummary) Press(ctx context.Context, messages []pact.Message, inputTo
 	if !c.Full(inputTokens) {
 		return "", 0, 0, nil
 	}
-	// 保护头部
+	// 保护头部，并保留头部工具调用对应的所有结果。
 	from := compactHeadKept
+	for from < len(messages) && messages[from].Role == pact.RoleTool {
+		from++
+	}
 	if len(messages) <= from {
 		return "", 0, 0, nil
 	}
@@ -40,7 +44,11 @@ func (c *llmSummary) Press(ctx context.Context, messages []pact.Message, inputTo
 			break
 		}
 	}
-	if to <= from {
+	// 尾部从完整的工具调用组开始。
+	for to > from && to < len(messages) && messages[to].Role == pact.RoleTool {
+		to--
+	}
+	if to <= from || (to == from+1 && messages[from].Role == pact.RoleCompact) {
 		return "", 0, 0, nil
 	}
 
@@ -62,16 +70,18 @@ func (c *llmSummary) Press(ctx context.Context, messages []pact.Message, inputTo
 	// 收集 LLM 返回的摘要文本
 	var buf strings.Builder
 	for ev := range events {
-		if ev.Type == pact.EventTypeTextDelta {
+		switch ev.Type {
+		case pact.EventTypeTextDelta:
 			buf.WriteString(ev.Delta)
-		}
-		if ev.Type == pact.EventTypeError {
+		case pact.EventTypeModelDone:
+			summary := strings.TrimSpace(buf.String())
+			if summary == "" {
+				return "", 0, 0, nil
+			}
+			return summary, from, to, nil
+		case pact.EventTypeError:
 			return "", 0, 0, ev.Err
 		}
 	}
-	summary := strings.TrimSpace(buf.String())
-	if summary == "" {
-		return "", 0, 0, nil
-	}
-	return summary, from, to, nil
+	return "", 0, 0, errors.New("summary stream ended before model completion")
 }

@@ -60,6 +60,10 @@ func (o *openAI) buildRequest(msgs []pact.Message) apiReq {
 			Role:    m.Role,
 			Content: m.Content,
 		}
+		if m.Role == pact.RoleCompact {
+			message.Role = pact.RoleUser
+			message.Content = "[Conversation summary]\n" + m.Content
+		}
 		if m.Role == pact.RoleAssistant && m.Model == o.model {
 			message.ReasoningContent = m.ReasoningContent
 		}

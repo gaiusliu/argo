@@ -25,9 +25,13 @@ func serialize(msgs []pact.Message) string {
 		case pact.RoleAssistant:
 			b.WriteString("[Assistant]: " + m.Content + "\n")
 			for _, o := range m.Omens {
-				b.WriteString("[Hand call]: " + o.Name + "(" + o.Arguments + ")\n")
+				b.WriteString("[Hand call " + o.ID + "]: " + o.Name + "(" + o.Arguments + ")\n")
 			}
 			b.WriteString("\n")
+		case pact.RoleTool:
+			b.WriteString("[Tool result " + m.OmenID + "]: " + m.Content + "\n\n")
+		case pact.RoleCompact:
+			b.WriteString("[Previous conversation summary]: " + m.Content + "\n\n")
 		}
 	}
 	return b.String()
