@@ -4,7 +4,7 @@ package vault
 
 // Journal 追加流，用于 transcript 等只增不改的数据。
 type Journal interface {
-	// Append 批量追加记录，每条记录以换行分隔写入。
+	// Append 追加以换行分隔的记录并同步到磁盘。
 	Append(records []string) error
 	// Scan 返回当前全部记录行。文件不存在时返回 nil, nil。
 	Scan() ([]string, error)

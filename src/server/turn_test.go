@@ -17,8 +17,8 @@ func TestPromptStreamsAndSavesTheSameTurn(t *testing.T) {
 	srv, _ := newTurnTestServer(t, nil)
 	id := createTestVoyage(t, srv)
 	events := promptTestVoyage(t, srv, id, "Send a test reply.")
-	if len(events) == 0 || events[0].TurnID == "" {
-		t.Fatalf("missing turn ID in prompt events: %+v", events)
+	if len(events) == 0 || events[0].TurnID != "1" {
+		t.Fatalf("want the first turn ID in prompt events: %+v", events)
 	}
 	turnID := events[0].TurnID
 	var chunks []string
@@ -46,8 +46,8 @@ func TestPromptStreamsAndSavesTheSameTurn(t *testing.T) {
 		history.Messages[1].Content != "First part. Second part." {
 		t.Fatalf("persisted messages do not match the completed turn: %+v", history.Messages)
 	}
-	if next := promptTestVoyage(t, srv, id, "Send another reply."); len(next) == 0 || next[0].TurnID == turnID {
-		t.Fatalf("the next user message needs a fresh turn ID: %+v", next)
+	if next := promptTestVoyage(t, srv, id, "Send another reply."); len(next) == 0 || next[0].TurnID != "2" {
+		t.Fatalf("want the next turn ID in prompt events: %+v", next)
 	}
 }
 
@@ -57,11 +57,9 @@ func TestPromptReportsSaveFailureWithoutDone(t *testing.T) {
 			path := make(chan string, 1)
 			srv, dir := newTurnTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 				target := <-path
-				if filename == "voyage.json" {
-					if err := os.Rename(target, target+".backup"); err != nil {
-						t.Error(err)
-						return
-					}
+				if err := os.Rename(target, target+".backup"); err != nil {
+					t.Error(err)
+					return
 				}
 				if err := os.Mkdir(target, 0700); err != nil {
 					t.Error(err)

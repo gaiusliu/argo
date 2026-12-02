@@ -120,14 +120,18 @@ func TestCompactionPersistsAcrossRequests(t *testing.T) {
 				t.Fatal(err)
 			}
 			v = load()
+			v.TurnID, err = v.allocateTurn()
+			if err != nil {
+				t.Fatal(err)
+			}
 			v.tokenUsage = pact.TokenUsage{InputTokens: 110_000}
 			run(v, tc.terminal)
 			lines, err := v.journal.Scan()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(lines) != 10 || !slices.Equal(lines[:8], original) {
-				t.Fatalf("want 8 original messages, one compaction and m8, got %d records", len(lines))
+			if len(lines) != 11 || !slices.Equal(lines[:8], original) {
+				t.Fatalf("want 8 original messages, one turn start, one compaction and m8, got %d records", len(lines))
 			}
 			var marker struct {
 				Compaction struct {
@@ -135,7 +139,7 @@ func TestCompactionPersistsAcrossRequests(t *testing.T) {
 					Summary  string
 				}
 			}
-			if err := json.Unmarshal([]byte(lines[8]), &marker); err != nil {
+			if err := json.Unmarshal([]byte(lines[9]), &marker); err != nil {
 				t.Fatal(err)
 			}
 			if c := marker.Compaction; c.From != 2 || c.To != 7 || c.Summary != "S" {
@@ -155,8 +159,8 @@ func TestCompactionPersistsAcrossRequests(t *testing.T) {
 					t.Fatal(err)
 				}
 				tail = "Tool call denied."
-			} else {
-				v.AppendUserMessage(tail)
+			} else if err := v.AppendUserMessage(tail); err != nil {
+				t.Fatal(err)
 			}
 			run(v, pact.EventTypeTurnDone)
 			got := requests[2][1:]
@@ -170,7 +174,9 @@ func TestCompactionPersistsAcrossRequests(t *testing.T) {
 
 			v = load()
 			m11 := "m11 " + strings.Repeat("y", 32_000)
-			v.AppendUserMessage(m11)
+			if err := v.AppendUserMessage(m11); err != nil {
+				t.Fatal(err)
+			}
 			v.tokenUsage = pact.TokenUsage{InputTokens: 110_000}
 			run(v, pact.EventTypeTurnDone)
 			summaryInput := requests[3][1].Content
@@ -186,8 +192,8 @@ func TestCompactionPersistsAcrossRequests(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(lines) != 15 || !slices.Equal(lines[:8], original) {
-				t.Fatalf("want 13 original messages and 2 compactions, got %d records", len(lines))
+			if len(lines) != 18 || !slices.Equal(lines[:8], original) {
+				t.Fatalf("want 13 messages, 2 compactions and 3 turn starts, got %d records", len(lines))
 			}
 		})
 	}

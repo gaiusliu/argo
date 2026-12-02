@@ -45,6 +45,13 @@ func New(scfg ServerCfg) *Server {
 	return s
 }
 
+func (s *Server) claimVoyage(id string) (release func(), ok bool) {
+	if _, busy := s.activePrompts.LoadOrStore(id, ""); busy {
+		return nil, false
+	}
+	return sync.OnceFunc(func() { s.activePrompts.Delete(id) }), true
+}
+
 // handlePrompt 处理单次 prompt/审批请求：加载配置 → 装配 Voyage → SSE 输出。
 func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 	var req PromptRequest
@@ -60,12 +67,6 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "prompt or decisions is required", http.StatusBadRequest)
 		return
 	}
-	if _, busy := s.activePrompts.LoadOrStore(req.VoyageID, ""); busy {
-		http.Error(w, "a turn is running for this voyage", http.StatusConflict)
-		return
-	}
-	release := sync.OnceFunc(func() { s.activePrompts.Delete(req.VoyageID) })
-	defer release()
 	cl, err := NewFileConfigLoader()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -81,6 +82,12 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	release, ok := s.claimVoyage(v.Info.ID)
+	if !ok {
+		http.Error(w, "a turn is running for this voyage", http.StatusConflict)
+		return
+	}
+	defer release()
 	if err := v.LoadMessages(); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -90,10 +97,11 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-	} else {
-		v.AppendUserMessage(req.Prompt)
+	} else if err := v.AppendUserMessage(req.Prompt); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	s.activePrompts.Store(req.VoyageID, v.TurnID)
+	s.activePrompts.Store(v.Info.ID, v.TurnID)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -183,7 +191,7 @@ func (s *Server) handleVoyageResume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	turnID, turnStatus := v.SavedTurn()
-	if active, ok := s.activePrompts.Load(req.VoyageID); ok {
+	if active, ok := s.activePrompts.Load(v.Info.ID); ok {
 		turnID, turnStatus = active.(string), "running"
 	}
 	respondJSON(w, http.StatusOK, voyageResumeResponse{
@@ -233,6 +241,12 @@ func (s *Server) handleVoyageInterrupt(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	release, ok := s.claimVoyage(v.Info.ID)
+	if !ok {
+		http.Error(w, "a turn is running for this voyage", http.StatusConflict)
+		return
+	}
+	defer release()
 	if err := v.CancelAsking(); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

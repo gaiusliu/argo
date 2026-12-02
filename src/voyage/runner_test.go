@@ -13,12 +13,98 @@ import (
 
 	"argo/src/pact"
 	"argo/src/sight"
+	"argo/src/vault"
 )
 
 type modelTransport func(*http.Request) (*http.Response, error)
 
 func (transport modelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return transport(req)
+}
+
+func TestTurnNumberSurvivesRestartBeforeReplyIsSaved(t *testing.T) {
+	t.Setenv("ARGO_HOME", t.TempDir())
+	const model = "fixture"
+	cfg := AgentCfg{Sight: sight.SightCfg{
+		DefaultModel: model,
+		Providers: map[string]sight.ProviderCfg{"fixture": {
+			Protocol: sight.ProtocolOpenAI, BaseURL: "http://example.invalid", Models: map[string]bool{model: true},
+		}},
+	}}
+	id := NewVoyageID()
+	if err := InitVoyageInfo(id); err != nil {
+		t.Fatal(err)
+	}
+	reserve := func(want string) {
+		t.Helper()
+		v, err := New(context.Background(), cfg, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := v.LoadMessages(); err != nil {
+			t.Fatal(err)
+		}
+		if len(v.Messages()) != 0 {
+			t.Fatal("a turn reservation became a message in the transcript")
+		}
+		if err := v.AppendUserMessage("Start a turn without saving its messages."); err != nil {
+			t.Fatal(err)
+		}
+		if v.TurnID != want {
+			t.Fatalf("allocated turn %q, want %q", v.TurnID, want)
+		}
+	}
+
+	reserve("1")
+	f, err := os.OpenFile(filepath.Join(voyageDir(id), "journal.jsonl"), os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(`{"type":"turn/start","number":2`)
+	closeErr := f.Close()
+	if err != nil || closeErr != nil {
+		t.Fatalf("could not simulate the interrupted write: %v, %v", err, closeErr)
+	}
+	reserve("2")
+	reserve("3")
+}
+
+func TestCancelAskingKeepsPreviouslyAllocatedTurnNumbers(t *testing.T) {
+	journal := vault.NewFileJournal(filepath.Join(t.TempDir(), "journal.jsonl"))
+	pending := fmt.Sprintf(`{"TurnID":"1","Role":"assistant","Omens":[{"ID":"call_read","Verdict":%d}]}`, pact.VerdictAsk)
+	if err := journal.Append([]string{`{"type":"turn/start","number":1}`, pending, `{"type":"turn/start","number":2}`}); err != nil {
+		t.Fatal(err)
+	}
+	v := &Voyage{journal: journal}
+	if err := v.CancelAsking(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := &Voyage{journal: journal}
+	if err := reopened.LoadMessages(); err != nil {
+		t.Fatal(err)
+	}
+	if history := reopened.Messages(); len(history) != 1 || len(history[0].Omens) != 1 || history[0].Omens[0].Verdict != pact.VerdictDeny {
+		t.Fatalf("cancellation did not update the pending tool call: %+v", history)
+	}
+	if err := reopened.AppendUserMessage("Start after cancellation."); err != nil {
+		t.Fatal(err)
+	}
+	if reopened.TurnID != "3" {
+		t.Fatalf("a previously allocated number was reused: got %q, want 3", reopened.TurnID)
+	}
+}
+
+func TestResumeRejectsPendingCallWithoutTurnID(t *testing.T) {
+	v := &Voyage{
+		journal: vault.NewFileJournal(filepath.Join(t.TempDir(), "journal.jsonl")),
+		msgs: []pact.Message{{
+			Role:  pact.RoleAssistant,
+			Omens: []pact.Omen{{ID: "call_read", Verdict: pact.VerdictAsk}},
+		}},
+	}
+	if err := v.Resume(map[string]int{"call_read": pact.VerdictDeny}); err == nil || v.TurnID != "" {
+		t.Fatalf("want rejection without allocating an ID, got %q, %v", v.TurnID, err)
+	}
 }
 
 func TestToolTurnWaitsForApprovalAndFinalAnswer(t *testing.T) {
@@ -114,7 +200,9 @@ data: [DONE]
 	}
 
 	v := load()
-	v.AppendUserMessage("Read the fixture.")
+	if err := v.AppendUserMessage("Read the fixture."); err != nil {
+		t.Fatal(err)
+	}
 	first := collect(v)
 	for _, event := range first {
 		if event.Type == "done" {
