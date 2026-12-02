@@ -2,6 +2,7 @@ package voyage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -28,6 +29,7 @@ func (v *Voyage) runSight() {
 			result = "Tool call denied."
 		}
 		v.msgs = append(v.msgs, pact.Message{
+			TurnID:    v.TurnID,
 			Role:      pact.RoleTool,
 			Content:   result,
 			OmenID:    omen.ID,
@@ -38,12 +40,18 @@ func (v *Voyage) runSight() {
 	v.compactHistory()
 	msgs := append(v.buildSystemPrompt(), v.historyForModel()...)
 	var content, reasoning strings.Builder
+	modelDone := false
 	for ev := range v.sight.Take(v.ctx, msgs) {
 		if ev.Type == pact.EventTypeModelDone {
 			v.tokenUsage = ev.Usage
+			modelDone = true
 			break
 		}
-		v.out <- ev
+		if ev.Type == pact.EventTypeError {
+			v.turnErr = ev.Err
+			continue
+		}
+		v.emit(ev)
 		if ev.Type == pact.EventTypeTextDelta {
 			content.WriteString(ev.Delta)
 		}
@@ -55,6 +63,7 @@ func (v *Voyage) runSight() {
 		}
 	}
 	v.msgs = append(v.msgs, pact.Message{
+		TurnID:           v.TurnID,
 		Role:             pact.RoleAssistant,
 		Content:          content.String(),
 		ReasoningContent: reasoning.String(),
@@ -62,10 +71,12 @@ func (v *Voyage) runSight() {
 		Model:            v.sight.Name(),
 		Timestamp:        time.Now().Format(time.RFC3339),
 	})
-	if len(v.omens) > 0 {
+	if !modelDone && v.turnErr == nil {
+		v.turnErr = errors.New("model reply ended before completion")
+	}
+	v.phase = PhaseDock
+	if v.turnErr == nil && len(v.omens) > 0 {
 		v.phase = PhaseRead
-	} else {
-		v.phase = PhaseDock
 	}
 }
 
@@ -153,7 +164,7 @@ func (v *Voyage) runSteer() {
 func (v *Voyage) runCall() {
 	if err := v.saveMessages(); err != nil {
 		slog.Error("journal append", "error", err)
-		v.out <- pact.Event{Type: pact.EventTypeError, Err: err}
+		v.emit(pact.Event{Type: pact.EventTypeError, Err: err})
 	}
 	if err := v.SaveInfo(); err != nil {
 		slog.Error("save voyage info", "error", err)
@@ -164,20 +175,31 @@ func (v *Voyage) runCall() {
 			pending = append(pending, omen)
 		}
 	}
-	v.out <- pact.Event{
+	v.emit(pact.Event{
 		Type:  pact.EventTypeAsk,
 		Omens: pending,
-	}
+	})
 }
 
 func (v *Voyage) runDock() {
 	if err := v.saveMessages(); err != nil {
-		slog.Error("journal append", "error", err)
+		v.failTurn(fmt.Errorf("save turn messages: %w", err))
+		return
 	}
 	if err := v.SaveInfo(); err != nil {
-		slog.Error("save voyage info", "error", err)
+		v.failTurn(fmt.Errorf("save turn metadata: %w", err))
+		return
 	}
-	v.out <- pact.Event{Type: pact.EventTypeTurnDone}
+	if v.turnErr != nil {
+		v.failTurn(v.turnErr)
+		return
+	}
+	v.emit(pact.Event{Type: pact.EventTypeTurnDone})
+}
+
+func (v *Voyage) failTurn(err error) {
+	slog.Error("turn failed", "error", err)
+	v.emit(pact.Event{Type: pact.EventTypeError, Err: err})
 }
 
 // buildSystemPrompt 组装 system prompt，包含角色设定、环境信息、技能列表、工具列表。

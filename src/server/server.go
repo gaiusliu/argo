@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -23,8 +24,9 @@ type PromptRequest struct {
 
 // Server 请求级装配器，每 prompt 创建全新域模块实例。
 type Server struct {
-	scfg   ServerCfg
-	router *chi.Mux
+	scfg          ServerCfg
+	router        *chi.Mux
+	activePrompts sync.Map // voyageID -> TurnID
 }
 
 // New 创建装配器，初始化 chi router 并注册 /prompt 路由。
@@ -58,6 +60,12 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "prompt or decisions is required", http.StatusBadRequest)
 		return
 	}
+	if _, busy := s.activePrompts.LoadOrStore(req.VoyageID, ""); busy {
+		http.Error(w, "a turn is running for this voyage", http.StatusConflict)
+		return
+	}
+	release := sync.OnceFunc(func() { s.activePrompts.Delete(req.VoyageID) })
+	defer release()
 	cl, err := NewFileConfigLoader()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -85,12 +93,23 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 	} else {
 		v.AppendUserMessage(req.Prompt)
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
+	s.activePrompts.Store(req.VoyageID, v.TurnID)
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	flusher, _ := w.(http.Flusher)
 	for ev := range v.SetSail() {
-		data, _ := json.Marshal(ev)
+		if ev.Type == pact.EventTypeTurnDone || ev.Type == pact.EventTypeAsk {
+			release()
+		}
+		payload := struct {
+			pact.Event
+			Error string `json:"error,omitempty"`
+		}{Event: ev}
+		if ev.Err != nil {
+			payload.Error = ev.Err.Error()
+		}
+		data, _ := json.Marshal(payload)
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, data)
 		if flusher != nil {
 			flusher.Flush()
@@ -132,8 +151,10 @@ type voyageResumeRequest struct {
 }
 
 type voyageResumeResponse struct {
-	Info     voyage.VoyageInfo `json:"info"`
-	Messages []pact.Message    `json:"messages"`
+	Info       voyage.VoyageInfo `json:"info"`
+	Messages   []pact.Message    `json:"messages"`
+	TurnID     string            `json:"turnID,omitempty"`
+	TurnStatus string            `json:"turnStatus"`
 }
 
 func (s *Server) handleVoyageResume(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +182,13 @@ func (s *Server) handleVoyageResume(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	respondJSON(w, http.StatusOK, voyageResumeResponse{Info: v.Info, Messages: v.Messages()})
+	turnID, turnStatus := v.SavedTurn()
+	if active, ok := s.activePrompts.Load(req.VoyageID); ok {
+		turnID, turnStatus = active.(string), "running"
+	}
+	respondJSON(w, http.StatusOK, voyageResumeResponse{
+		Info: v.Info, Messages: v.Messages(), TurnID: turnID, TurnStatus: turnStatus,
+	})
 }
 
 type voyageDeleteRequest struct {

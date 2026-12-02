@@ -124,6 +124,10 @@ data: [DONE]
 	if len(first) == 0 || first[len(first)-1].Type != pact.EventTypeAsk || len(first[len(first)-1].Omens) != 2 {
 		t.Fatalf("want approval for two calls, got %+v", first)
 	}
+	turnID := first[len(first)-1].TurnID
+	if turnID == "" {
+		t.Fatal("approval did not identify its turn")
+	}
 
 	v = load()
 	if err := v.Resume(map[string]int{"call_read": pact.VerdictApprove}); err != nil {
@@ -139,6 +143,13 @@ data: [DONE]
 		t.Fatal(err)
 	}
 	final := collect(v)
+	for _, events := range [][]pact.Event{first, partial, final} {
+		for _, event := range events {
+			if event.TurnID != turnID {
+				t.Fatalf("event %q belongs to %q, want original turn %q", event.Type, event.TurnID, turnID)
+			}
+		}
+	}
 	var text strings.Builder
 	done := 0
 	for _, event := range final {

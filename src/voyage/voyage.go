@@ -2,6 +2,7 @@ package voyage
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 // Voyage 一次航程，持有所有域模块实例，自驱动执行六态循环。
 type Voyage struct {
 	Info         VoyageInfo
+	TurnID       string
 	phase        int
 	sight        sight.Sight
 	board        *board.Board
@@ -31,6 +33,7 @@ type Voyage struct {
 	omens        []pact.Omen
 	press        press.Press
 	tokenUsage   pact.TokenUsage
+	turnErr      error
 	msgs         []pact.Message
 	journalIndex int
 	ctx          context.Context
@@ -81,7 +84,9 @@ func New(ctx context.Context, cfg AgentCfg, voyageID string) (*Voyage, error) {
 
 // AppendUserMessage 追加用户消息到对话历史。
 func (v *Voyage) AppendUserMessage(prompt string) {
+	v.TurnID = rand.Text()
 	v.msgs = append(v.msgs, pact.Message{
+		TurnID:    v.TurnID,
 		Role:      pact.RoleUser,
 		Content:   prompt,
 		Timestamp: time.Now().Format(time.RFC3339),
@@ -91,6 +96,20 @@ func (v *Voyage) AppendUserMessage(prompt string) {
 // Messages 返回当前对话历史。
 func (v *Voyage) Messages() []pact.Message {
 	return v.msgs
+}
+
+// SavedTurn 从历史读取最后一轮的 ID 和待审批状态。
+func (v *Voyage) SavedTurn() (id, status string) {
+	if len(v.msgs) == 0 {
+		return "", "idle"
+	}
+	last := v.msgs[len(v.msgs)-1]
+	for _, omen := range last.Omens {
+		if omen.Verdict == pact.VerdictAsk {
+			return last.TurnID, "awaitingApproval"
+		}
+	}
+	return last.TurnID, "idle"
 }
 
 // Resume 恢复待审批会话，从最后一条 assistant 消息恢复 omens 并更新 verdict。
@@ -122,6 +141,11 @@ func (v *Voyage) Resume(decisions map[string]int) error {
 	}
 	if !matched {
 		return fmt.Errorf("resume: no decisions match a pending tool call")
+	}
+	v.TurnID = last.TurnID
+	if v.TurnID == "" {
+		v.TurnID = rand.Text()
+		v.msgs[len(v.msgs)-1].TurnID = v.TurnID
 	}
 	if v.journalIndex == len(v.msgs) {
 		// 追加这条助手消息的最新版，使部分审批也能跨请求恢复。
@@ -277,4 +301,9 @@ func (v *Voyage) SetSail() <-chan pact.Event {
 		}
 	}()
 	return out
+}
+
+func (v *Voyage) emit(event pact.Event) {
+	event.TurnID = v.TurnID
+	v.out <- event
 }

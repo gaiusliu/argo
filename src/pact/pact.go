@@ -53,6 +53,8 @@ const (
 
 // Message 单条对话消息。
 type Message struct {
+	// TurnID 关联这条记录所属的用户回合。旧历史可能没有该字段。
+	TurnID string `json:",omitempty"`
 	// Role 消息角色，取值见 RoleUser / RoleAssistant / RoleTool / RoleSystem / RoleCompact 常量
 	Role string
 	// Content 消息正文
@@ -103,6 +105,8 @@ const (
 
 // Event 流式事件，sight.Take() 通过 channel 推送。
 type Event struct {
+	// TurnID 由 Voyage 在发送给客户端时填写。
+	TurnID string `json:",omitempty"`
 	// Type 事件类型，取值为上面定义的 EventType* 常量。
 	Type string
 	// Delta textDelta / thinkingDelta 的增量文本
@@ -112,7 +116,7 @@ type Event struct {
 	// Usage textDone / modelDone 时携带的 token 消耗统计。
 	Usage TokenUsage
 	// Err EventTypeError 时携带的错误
-	Err error
+	Err error `json:"-"`
 }
 
 // ── Token 用量 ──

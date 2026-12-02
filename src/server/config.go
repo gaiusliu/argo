@@ -13,13 +13,16 @@ type ConfigLoader interface {
 	Load(name string, target any) error
 }
 
-// FileConfigLoader 从 ~/.argo/ 目录加载 JSON 配置文件。
+// FileConfigLoader 从 ARGO_CONFIG_DIR 或 ~/.argo/ 加载 JSON 配置文件。
 type FileConfigLoader struct {
 	dir string
 }
 
 // NewFileConfigLoader 创建文件配置加载器。
 func NewFileConfigLoader() (*FileConfigLoader, error) {
+	if dir := os.Getenv("ARGO_CONFIG_DIR"); dir != "" {
+		return &FileConfigLoader{dir: dir}, nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
