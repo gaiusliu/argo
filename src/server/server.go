@@ -162,7 +162,7 @@ type voyageResumeResponse struct {
 	Info       voyage.VoyageInfo `json:"info"`
 	Messages   []pact.Message    `json:"messages"`
 	TurnID     string            `json:"turnID,omitempty"`
-	TurnStatus string            `json:"turnStatus"`
+	TurnStatus pact.TurnStatus   `json:"turnStatus"`
 }
 
 func (s *Server) handleVoyageResume(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +192,7 @@ func (s *Server) handleVoyageResume(w http.ResponseWriter, r *http.Request) {
 	}
 	turnID, turnStatus := v.SavedTurn()
 	if active, ok := s.activePrompts.Load(v.Info.ID); ok {
-		turnID, turnStatus = active.(string), "running"
+		turnID, turnStatus = active.(string), pact.TurnStatusRunning
 	}
 	respondJSON(w, http.StatusOK, voyageResumeResponse{
 		Info: v.Info, Messages: v.Messages(), TurnID: turnID, TurnStatus: turnStatus,

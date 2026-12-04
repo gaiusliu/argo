@@ -126,17 +126,17 @@ func (v *Voyage) Messages() []pact.Message {
 }
 
 // SavedTurn 从历史读取最后一轮的 ID 和待审批状态。
-func (v *Voyage) SavedTurn() (id, status string) {
+func (v *Voyage) SavedTurn() (id string, status pact.TurnStatus) {
 	if len(v.msgs) == 0 {
-		return "", "idle"
+		return "", pact.TurnStatusIdle
 	}
 	last := v.msgs[len(v.msgs)-1]
 	for _, omen := range last.Omens {
 		if omen.Verdict == pact.VerdictAsk {
-			return last.TurnID, "awaitingApproval"
+			return last.TurnID, pact.TurnStatusAwaitingApproval
 		}
 	}
-	return last.TurnID, "idle"
+	return last.TurnID, pact.TurnStatusIdle
 }
 
 // Resume 恢复待审批会话，从最后一条 assistant 消息恢复 omens 并更新 verdict。

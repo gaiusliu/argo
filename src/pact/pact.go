@@ -71,6 +71,18 @@ type Message struct {
 	Timestamp string
 }
 
+// TurnStatus 表示会话的回合状态。
+type TurnStatus string
+
+const (
+	// TurnStatusIdle 会话空闲。
+	TurnStatusIdle TurnStatus = "idle"
+	// TurnStatusRunning 回合正在运行。
+	TurnStatusRunning TurnStatus = "running"
+	// TurnStatusAwaitingApproval 回合在等待工具审批。
+	TurnStatusAwaitingApproval TurnStatus = "awaitingApproval"
+)
+
 // ── 流式事件 ──
 
 // 流式事件类型常量，Event.Type 取值。
