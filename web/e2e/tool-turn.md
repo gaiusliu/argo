@@ -12,7 +12,7 @@
 ```powershell
 $argoE2eBinary = Join-Path ([IO.Path]::GetTempPath()) "argod-e2e-$([Guid]::NewGuid()).exe"
 go build -o $argoE2eBinary ./src/cmd/argod
-node web/e2e/fixture.mjs $argoE2eBinary
+node --experimental-strip-types web/e2e/mock-model-cases/read-file/start-argod-read-file.ts $argoE2eBinary
 ```
 
 在 Linux、macOS 或 WSL 中，可以用下面的命令启动同一套服务。
@@ -20,7 +20,7 @@ node web/e2e/fixture.mjs $argoE2eBinary
 ```sh
 argo_e2e_dir=$(mktemp -d)
 go build -o "$argo_e2e_dir/argod" ./src/cmd/argod
-node web/e2e/fixture.mjs "$argo_e2e_dir/argod"
+node --experimental-strip-types web/e2e/mock-model-cases/read-file/start-argod-read-file.ts "$argo_e2e_dir/argod"
 ```
 
 在第二个终端启动 Web。PowerShell 用下列设置指定代理地址。在 POSIX shell 中用 `export ARGO_WEB_API_TARGET=http://127.0.0.1:14090`。
