@@ -8,7 +8,10 @@ export type Message = {
   Omens?: { ID: string; Name: string }[] | null;
 };
 
+export type VoyageInfo = { id: string; name?: string; lastActiveAt: string };
+
 export type VoyageHistory = {
+  info: VoyageInfo;
   messages: Message[] | null;
   turnID?: string;
   turnStatus: "idle" | "running" | "awaitingApproval";
@@ -21,14 +24,27 @@ export type TurnEvent = {
   error?: string;
 };
 
-async function post(path: string, body?: object) {
-  const response = await fetch(path, {
+async function request(path: string, options?: RequestInit) {
+  const response = await fetch(path, options);
+  if (!response.ok) throw new Error((await response.text()).trim() || `HTTP ${response.status}`);
+  return response;
+}
+
+function post(path: string, body?: object) {
+  return request(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error((await response.text()).trim() || `HTTP ${response.status}`);
-  return response;
+}
+
+export async function listVoyages(): Promise<VoyageInfo[]> {
+  const response = await request("/voyage/list");
+  return (await response.json()) ?? [];
+}
+
+export async function renameVoyage(voyageID: string, name: string) {
+  await post("/voyage/rename", { voyageID, name });
 }
 
 export async function newVoyage(): Promise<{ voyageID: string }> {

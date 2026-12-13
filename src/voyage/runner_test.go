@@ -22,6 +22,33 @@ func (transport modelTransport) RoundTrip(req *http.Request) (*http.Response, er
 	return transport(req)
 }
 
+func TestTurnSavePreservesVoyageRename(t *testing.T) {
+	t.Setenv("ARGO_HOME", t.TempDir())
+	id := NewVoyageID()
+	if err := InitVoyageInfo(id); err != nil {
+		t.Fatal(err)
+	}
+	listed := func() VoyageInfo {
+		t.Helper()
+		infos, err := ListVoyages()
+		if err != nil || len(infos) != 1 || infos[0].ID != id {
+			t.Fatalf("want one voyage %q, got %+v, %v", id, infos, err)
+		}
+		return infos[0]
+	}
+
+	running := Voyage{Info: listed()}
+	if err := RenameVoyage(id, "Renamed during turn"); err != nil {
+		t.Fatal(err)
+	}
+	if err := running.SaveInfo(); err != nil {
+		t.Fatal(err)
+	}
+	if name := listed().Name; name != "Renamed during turn" {
+		t.Fatalf("turn save overwrote the new voyage name with %q", name)
+	}
+}
+
 func TestTurnNumberSurvivesRestartBeforeReplyIsSaved(t *testing.T) {
 	t.Setenv("ARGO_HOME", t.TempDir())
 	const model = "fixture"

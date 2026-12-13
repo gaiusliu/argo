@@ -8,8 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 )
+
+// ponytail: 单个 argod 内串行更新元数据，写入争用明显时再按会话分锁。
+var infoMu sync.RWMutex
 
 // VoyageInfo 一次航程的持久化元数据。
 type VoyageInfo struct {
@@ -38,11 +42,13 @@ func NewVoyageID() string {
 
 // InitVoyageInfo 创建 voyage 目录并写入初始 voyage.json。
 func InitVoyageInfo(id string) error {
+	infoMu.Lock()
+	defer infoMu.Unlock()
 	if err := os.MkdirAll(voyageDir(id), 0700); err != nil {
 		return fmt.Errorf("voyage init: mkdir: %w", err)
 	}
 	now := time.Now()
-	return saveInfo(VoyageInfo{ID: id, CreatedAt: now, LastActiveAt: now})
+	return saveInfoLocked(VoyageInfo{ID: id, CreatedAt: now, LastActiveAt: now})
 }
 
 // ListVoyages 返回所有 voyage，按 LastActiveAt 倒序。
@@ -78,17 +84,23 @@ func DeleteVoyage(id string) error {
 
 // RenameVoyage 修改 voyage 名称。
 func RenameVoyage(id, name string) error {
-	info, err := loadInfo(id)
-	if err != nil {
-		return err
-	}
-	info.Name = name
-	return saveInfo(info)
+	return updateInfo(id, func(info *VoyageInfo) { info.Name = name })
 }
 
 // ── 内部辅助 ──
 
-func saveInfo(info VoyageInfo) error {
+func updateInfo(id string, change func(*VoyageInfo)) error {
+	infoMu.Lock()
+	defer infoMu.Unlock()
+	info, err := readInfoLocked(id)
+	if err != nil {
+		return err
+	}
+	change(&info)
+	return saveInfoLocked(info)
+}
+
+func saveInfoLocked(info VoyageInfo) error {
 	data, err := json.MarshalIndent(info, "", "  ")
 	if err != nil {
 		return fmt.Errorf("save voyage info: %w", err)
@@ -97,6 +109,12 @@ func saveInfo(info VoyageInfo) error {
 }
 
 func loadInfo(id string) (VoyageInfo, error) {
+	infoMu.RLock()
+	defer infoMu.RUnlock()
+	return readInfoLocked(id)
+}
+
+func readInfoLocked(id string) (VoyageInfo, error) {
 	data, err := os.ReadFile(voyageInfoPath(id))
 	if err != nil {
 		return VoyageInfo{}, fmt.Errorf("load voyage info: %w", err)

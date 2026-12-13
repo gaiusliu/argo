@@ -212,8 +212,10 @@ func (v *Voyage) CancelAsking() error {
 
 // SaveInfo 更新 LastActiveAt 到 voyage.json。
 func (v *Voyage) SaveInfo() error {
-	v.Info.LastActiveAt = time.Now()
-	return saveInfo(v.Info)
+	return updateInfo(v.Info.ID, func(info *VoyageInfo) {
+		info.LastActiveAt = time.Now()
+		v.Info = *info
+	})
 }
 
 // saveMessages 按发生顺序追加消息和压缩记录。

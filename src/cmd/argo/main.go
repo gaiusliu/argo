@@ -16,10 +16,10 @@ func main() {
 	flag.Parse()
 
 	client := NewClient(*addr)
-	voyageID := selectVoyage(client)
+	scanner := bufio.NewScanner(os.Stdin)
+	voyageID := selectVoyage(client, scanner)
 	fmt.Printf("voyage %s 已就绪\n", voyageID)
 
-	scanner := bufio.NewScanner(os.Stdin)
 	for {
 		fmt.Print("> ")
 		if !scanner.Scan() {
@@ -33,7 +33,7 @@ func main() {
 	}
 }
 
-func selectVoyage(client *Client) string {
+func selectVoyage(client *Client, scanner *bufio.Scanner) string {
 	infos, err := client.ListVoyages()
 	if err != nil || len(infos) == 0 {
 		id, err := client.CreateVoyage()
@@ -52,7 +52,6 @@ func selectVoyage(client *Client) string {
 		fmt.Printf("  %d) %s  (%s)\n", i+1, name, info.LastActiveAt)
 	}
 	fmt.Print("> ")
-	scanner := bufio.NewScanner(os.Stdin)
 	if !scanner.Scan() {
 		os.Exit(0)
 	}
@@ -70,7 +69,18 @@ func selectVoyage(client *Client) string {
 		fmt.Fprintf(os.Stderr, "无效选择\n")
 		os.Exit(1)
 	}
-	return infos[n-1].ID
+	id := infos[n-1].ID
+	history, err := client.ResumeVoyage(id)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "读取会话失败: %v\n", err)
+		os.Exit(1)
+	}
+	for _, msg := range history.Messages {
+		if msg.Content != "" && (msg.Role == pact.RoleUser || msg.Role == pact.RoleAssistant) {
+			fmt.Printf("[%s] %s\n", msg.Role, msg.Content)
+		}
+	}
+	return id
 }
 
 func handlePrompt(client *Client, voyageID, prompt string, decisions map[string]int) {

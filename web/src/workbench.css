@@ -8,28 +8,82 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, textarea { font: inherit; }
+button, textarea, input { font: inherit; }
+button { cursor: pointer; border: none; background: transparent; color: inherit; border-radius: 6px; }
+button:hover { background: #dfe7de; }
 a { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
+.workbench {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+}
+
+nav {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem 1rem;
+  background: #e9eee7;
+  border-right: 1px solid var(--border);
+}
+
+.brand { display: flex; gap: .625rem; align-items: center; font-size: 1.5rem; font-weight: 650; margin-inline: .625rem; }
+.brand svg { color: var(--accent); }
+nav a { display: block; text-decoration: none; padding: .625rem; border-radius: 8px; }
+.new-voyage { display: flex; gap: .5rem; align-items: center; margin-top: 1.5rem; background: var(--accent); color: white; font-weight: 550; }
+.new-voyage:hover, button[type="submit"]:enabled:hover { background: #0c422f; }
+nav h2 { font-size: .8125rem; margin: 1.75rem .625rem .625rem; color: #526457; }
+nav p { margin: .625rem; color: #526457; font-size: .875rem; }
+nav p button { text-decoration: underline; }
+nav ul { list-style: none; padding: 0; margin: 0; overflow-y: auto; }
+nav li { display: flex; align-items: center; border-radius: 8px; margin-bottom: .25rem; }
+nav li a { flex: 1; min-width: 0; color: inherit; }
+nav li :focus-visible { outline-offset: -2px; }
+nav li span, .workspace-header h1 { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+nav time, nav small { display: block; margin-top: .15rem; font-size: .75rem; font-weight: 400; color: #526457; }
+nav small { color: var(--accent); }
+nav small::before { content: ""; display: inline-block; background: #25825e; width: .45rem; height: .45rem; border-radius: 50%; margin-right: .35rem; }
+nav li:hover { background: #ffffff80; }
+nav li:has(.active) { background: white; color: var(--accent); font-weight: 600; }
+.more { margin-right: .375rem; color: #526457; padding: .35rem; font-size: .8125rem; }
+.menu, dialog {
+  padding: .25rem;
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: inherit;
+  box-shadow: 0 .5rem 2rem #1f38261a;
+}
+.menu { position-area: right; margin: 0 .25rem; }
+.menu button { padding: .375rem 1.5rem; }
+dialog { width: min(23rem, 90vw); padding: 1.5rem; }
+dialog::backdrop { background: #14251b55; }
+dialog h2 { margin: 0 0 1rem; font-size: 1.125rem; }
+dialog label { font-size: .875rem; }
+dialog input { padding: .5rem; width: 100%; border: 1px solid #889b8d; border-radius: 6px; margin-top: .375rem; }
+.actions { margin-top: 1.5rem; display: flex; gap: .5rem; justify-content: end; }
+.actions button { padding: .5rem 1.25rem; }
+[role="alert"] { color: #933f31; font-size: .875rem; overflow-wrap: anywhere; }
+
 .workspace {
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  min-height: 100vh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+  min-width: 0;
   width: min(100% - 2rem, 52rem);
   margin-inline: auto;
 }
 
 .workspace-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  min-width: 0;
   border-bottom: 1px solid var(--border);
   padding-block: 1.25rem;
 }
 
 .workspace-header h1 { margin: 0; font-size: 1.5rem; font-weight: 650; }
-.transcript { display: grid; align-content: end; gap: 1rem; padding-block: 1.5rem; min-width: 0; }
+.history { display: flex; flex-direction: column-reverse; overflow-y: auto; }
+.transcript { display: grid; gap: 1rem; padding-block: 1.5rem; flex: none; }
 
 .message {
   width: fit-content;
@@ -47,10 +101,7 @@ a { color: var(--accent); }
 .message pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 
 .composer {
-  position: sticky;
-  bottom: 0;
   padding: .5rem 0 1.25rem;
-  background: #f3f5f0;
   border-top: 1px solid var(--border);
 }
 
@@ -70,7 +121,7 @@ a { color: var(--accent); }
   color: inherit;
 }
 
-.composer button {
+button[type="submit"] {
   justify-self: end;
   padding: .5rem 1.25rem;
   border: 0;
@@ -80,4 +131,4 @@ a { color: var(--accent); }
   cursor: pointer;
 }
 
-.composer button:disabled { background: #d5dfd7; color: #526457; cursor: default; }
+button:disabled { background: #d5dfd7; color: #526457; cursor: default; }

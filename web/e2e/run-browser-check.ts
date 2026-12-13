@@ -42,10 +42,13 @@ export async function runBrowserCheck(modelScript: URL, check: (page: Page, fixt
     });
     await waitForServer(web, vite);
 
+    const edge = process.env.ARGO_TEST_BROWSER === "edge";
     browser = await chromium.launch({
-      executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      executablePath: edge ? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+        : "C:/Program Files/Google/Chrome/Application/chrome.exe",
       chromiumSandbox: true,
     });
+    console.log(`Browser: ${edge ? "Edge" : "Chrome"} ${browser.version()}`);
     const page = await browser.newPage();
     page.on("pageerror", (error) => console.error(error));
     await page.goto(web);

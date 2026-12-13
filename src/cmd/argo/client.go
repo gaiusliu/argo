@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"argo/src/pact"
 )
 
 // Client 封装 /voyage/* 和 /prompt HTTP 调用。
@@ -80,8 +82,8 @@ func (c *Client) DeleteVoyage(voyageID string) error {
 
 // ResumeResponse 恢复 voyage 的响应。
 type ResumeResponse struct {
-	Info     VoyageInfo        `json:"info"`
-	Messages []json.RawMessage `json:"messages"`
+	Info     VoyageInfo     `json:"info"`
+	Messages []pact.Message `json:"messages"`
 }
 
 // ResumeVoyage 获取 voyage 的历史消息。
